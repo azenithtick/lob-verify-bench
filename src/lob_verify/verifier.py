@@ -15,7 +15,7 @@ from lob_verify.types import (
     VerificationReport,
 )
 
-SUITE_VERSION = "lob-verify-bench-v0.2"
+SUITE_VERSION = "lob-verify-bench-v0.3"
 
 
 class CandidateEngine(Protocol):

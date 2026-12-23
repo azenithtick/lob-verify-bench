@@ -13,6 +13,7 @@ from lob_verify.baselines import (
     causal_imbalance_strategy,
     leaky_zscore_strategy,
 )
+from lob_verify.benchmark import run_benchmark
 from lob_verify.generator import generate_order_flow
 from lob_verify.indexed_engine import IndexedHeapLOBEngine
 from lob_verify.types import VerificationReport
@@ -92,6 +93,16 @@ def main(argv: Optional[List[str]] = None) -> int:
     cmp_cmd.add_argument("--seed", type=int, default=42)
     cmp_cmd.add_argument("--events", type=_positive, default=10000)
 
+    bench_cmd = sub.add_parser(
+        "benchmark", help="Run full audits and order-balanced standalone replay pairs.",
+    )
+    bench_cmd.add_argument("--seed", type=int, default=42)
+    bench_cmd.add_argument("--events", type=_positive, default=5000)
+    bench_cmd.add_argument("--snapshot-stride", type=_positive, default=5)
+    bench_cmd.add_argument("--warmup", type=int, default=1, help="Untallied pairs (default: 1)")
+    bench_cmd.add_argument("--repeats", type=_positive, default=6, help="Even pair count (default: 6)")
+    bench_cmd.add_argument("--out", type=Path, help="Optional path for the complete benchmark JSON")
+
     demo_cmd = sub.add_parser(
         "demo-failures",
         help="Run the harness against intentionally buggy candidates to verify failure telemetry detection.",
@@ -116,6 +127,29 @@ def main(argv: Optional[List[str]] = None) -> int:
         )
 
     args = parser.parse_args(argv)
+    if args.command == "benchmark":
+        try:
+            result = run_benchmark(
+                seed=args.seed, num_events=args.events, snapshot_stride=args.snapshot_stride,
+                warmup=args.warmup, repeats=args.repeats,
+            )
+        except ValueError as error:
+            bench_cmd.error(str(error))
+        if args.out:
+            args.out.parent.mkdir(parents=True, exist_ok=True)
+            args.out.write_text(json.dumps(result, indent=2, allow_nan=False) + "\n", encoding="utf-8")
+            print(f"Wrote benchmark to {args.out}")
+        if not result["passed"]:
+            print(result["error"], file=sys.stderr)
+            return 1
+        summary = result["summary"]
+        print(f"PASS | seed={args.seed} events={args.events} measured pairs={args.repeats}")
+        for key, rate in summary["median_events_per_sec"].items():
+            audit_s = result["verification"][key]["latency"]["total_elapsed_s"]
+            print(f"  {key}: audit={audit_s:.6f}s standalone median={rate:,.1f} ev/s")
+        print(f"  Median paired speedup (indexed/reference): {summary['median_paired_speedup']:.3f}x")
+        return 0
+
     audit_options = dict(
         num_checkpoints=args.checkpoints,
         num_cutoffs=args.cutoffs,

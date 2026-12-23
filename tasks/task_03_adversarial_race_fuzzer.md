@@ -9,4 +9,5 @@ Build a deterministic, seed-reproducible adversarial order-flow generator that s
 
 ## Acceptance Criteria
 1. Detect and shrink counterexamples for at least 95% of an injected mutant suite covering queue priority, conservation, crossed-book, and fee-rounding faults.
-2. Re-running the shrunk sequence against `ReferenceLOBOracle` must pass 100% of invariants.
+2. Re-run each shrunk sequence against the clean oracle and verify all applicable engine invariants. Record skipped strategy checks explicitly.
+3. Freeze a test corpus and clean controls before running the fuzzer. Report the number of distinct mutants caught and reduced, the total number evaluated and the number of clean controls incorrectly flagged.
