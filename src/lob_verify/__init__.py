@@ -28,4 +28,4 @@ __all__ = [
     "verify_engine",
     "verify_strategy_causality",
 ]
-__version__ = "0.1.0"
+__version__ = "0.3.0"
