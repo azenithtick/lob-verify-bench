@@ -6,7 +6,7 @@ import hashlib
 import json
 from typing import Deque, Dict, List, Optional, Tuple
 
-from lob_verify.types import BookSnapshot, EventType, Fill, OrderEvent, Side
+from lob_verify.types import BookSnapshot, EventType, Fill, OrderEvent, QueueState, Side
 
 
 @dataclass
@@ -69,6 +69,16 @@ class ReferenceLOBOracle:
             ask_levels=ask_levels,
             total_resting_qty=self.total_resting_qty(),
         )
+
+    def queue_state(self) -> QueueState:
+        """Live orders at each side/price, in execution order. Exclude tombstones."""
+        state = {}
+        for side, book in ((Side.BID, self._bids), (Side.ASK, self._asks)):
+            for price, level in book.items():
+                live = tuple((order.order_id, order.qty) for order in level)
+                if live:
+                    state[side, price] = live
+        return state
 
     def state_hash(self) -> str:
         """Deterministic SHA-256 digest of resting book state and fill tape."""

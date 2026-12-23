@@ -4,6 +4,7 @@ import argparse
 import json
 from pathlib import Path
 import sys
+import time
 from typing import List, Optional
 
 from lob_verify.baselines import (
@@ -18,15 +19,29 @@ from lob_verify.types import VerificationReport
 from lob_verify.verifier import verify_engine
 
 
+def _positive(value: str) -> int:
+    result = int(value)
+    if result < 1:
+        raise argparse.ArgumentTypeError("expected a positive integer")
+    return result
+
+
 def _print_report(report: VerificationReport) -> None:
     status = "PASS" if report.passed else "FAIL"
     print(f"=== {report.suite} | engine={report.engine_name} | status={status} ===")
     print(f"  seed={report.seed}  events={report.events}  fills={report.total_fills}")
     print(
-        f"  throughput={report.latency.events_per_sec:,.1f} ev/s  "
+        f"  harness={report.latency.events_per_sec:,.1f} ev/s  "
+        f"candidate={report.latency.candidate_events_per_sec:,.1f} ev/s  "
         f"p50={report.latency.p50_us:.2f}us  "
         f"p95={report.latency.p95_us:.2f}us  "
         f"p99={report.latency.p99_us:.2f}us"
+    )
+    for kind in ("queue", "prefix"):
+        audit = report.audit[kind]
+        print(f"  {kind} checks={audit['checked']}/{audit['eligible']} ({audit['mode']})")
+    print(
+        f"  overhead={report.latency.overhead_s:.6f}s  prefix={report.latency.prefix_elapsed_s:.6f}s"
     )
     for inv, res in report.invariants.items():
         print(f"  [ {res:4s} ] {inv}")
@@ -46,35 +61,67 @@ def main(argv: Optional[List[str]] = None) -> int:
     sub = parser.add_subparsers(dest="command", required=True)
 
     run_cmd = sub.add_parser(
-        "run-suite",
-        help="Run the full deterministic verification suite on a selected engine.",
+        "run-suite", help="Run the full deterministic verification suite on a selected engine.",
     )
-    run_cmd.add_argument("--seed", type=int, default=42, help="Deterministic RNG seed (default: 42)")
-    run_cmd.add_argument("--events", type=int, default=5000, help="Number of L3 order-flow events (default: 5000)")
+    run_cmd.add_argument(
+        "--seed", type=int, default=42, help="Deterministic RNG seed (default: 42)"
+    )
+    run_cmd.add_argument(
+        "--events",
+        type=_positive,
+        default=5000,
+        help="Number of L3 order-flow events (default: 5000)",
+    )
     run_cmd.add_argument(
         "--engine",
         choices=["reference", "indexed"],
         default="reference",
         help="Candidate engine to verify (default: reference)",
     )
-    run_cmd.add_argument("--out", type=str, default="", help="Optional JSON path to write structured telemetry report")
+    run_cmd.add_argument(
+        "--out",
+        type=str,
+        default="",
+        help="Optional JSON path to write structured telemetry report",
+    )
 
     cmp_cmd = sub.add_parser(
         "compare",
         help="Verify and benchmark ReferenceBaselineEngine vs IndexedHeapLOBEngine head-to-head.",
     )
     cmp_cmd.add_argument("--seed", type=int, default=42)
-    cmp_cmd.add_argument("--events", type=int, default=10000)
+    cmp_cmd.add_argument("--events", type=_positive, default=10000)
 
     demo_cmd = sub.add_parser(
         "demo-failures",
         help="Run the harness against intentionally buggy candidates to verify failure telemetry detection.",
     )
     demo_cmd.add_argument("--seed", type=int, default=42)
-    demo_cmd.add_argument("--events", type=int, default=2000)
+    demo_cmd.add_argument("--events", type=_positive, default=2000)
     demo_cmd.add_argument("--out", type=str, default="")
 
+    for command in (run_cmd, cmp_cmd, demo_cmd):
+        command.add_argument(
+            "--checkpoints", type=_positive, help="FIFO checkpoints (default: all)"
+        )
+        command.add_argument("--cutoffs", type=_positive, help="Prefix cutoffs (default: all)")
+        command.add_argument(
+            "--snapshot-stride",
+            type=_positive,
+            default=5,
+            help="Observe every Nth event starting at position zero",
+        )
+        command.add_argument(
+            "--audit-seed", type=int, help="Vary sampling independently of order flow"
+        )
+
     args = parser.parse_args(argv)
+    audit_options = dict(
+        num_checkpoints=args.checkpoints,
+        num_cutoffs=args.cutoffs,
+        snapshot_stride=args.snapshot_stride,
+        audit_seed=args.audit_seed,
+    )
     events = generate_order_flow(num_events=args.events, seed=args.seed)
 
     if args.command == "run-suite":
@@ -83,12 +130,15 @@ def main(argv: Optional[List[str]] = None) -> int:
             engine=engine,
             events=events,
             seed=args.seed,
+            **audit_options,
             strategy_fn=causal_imbalance_strategy,
         )
         _print_report(report)
         if args.out:
             Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-            Path(args.out).write_text(json.dumps(report.to_dict(), indent=2) + "\n", encoding="utf-8")
+            Path(args.out).write_text(
+                json.dumps(report.to_dict(), indent=2) + "\n", encoding="utf-8"
+            )
             print(f"Wrote structured telemetry to {args.out}")
         return 0 if report.passed else 1
 
@@ -97,12 +147,14 @@ def main(argv: Optional[List[str]] = None) -> int:
             engine=ReferenceBaselineEngine(),
             events=events,
             seed=args.seed,
+            **audit_options,
             strategy_fn=causal_imbalance_strategy,
         )
         idx_report = verify_engine(
             engine=IndexedHeapLOBEngine(),
             events=events,
             seed=args.seed,
+            **audit_options,
             strategy_fn=causal_imbalance_strategy,
         )
         _print_report(ref_report)
@@ -114,19 +166,39 @@ def main(argv: Optional[List[str]] = None) -> int:
             f"p50_ratio={ref_report.latency.p50_us / max(idx_report.latency.p50_us, 1e-9):.2f}x | "
             f"harness_throughput_ratio={speedup:.2f}x"
         )
-        return 0 if (ref_report.passed and idx_report.passed and hash_match) else 1
+        if not (ref_report.passed and idx_report.passed and hash_match):
+            return 1
+        # Separate replay on fresh engines. Exclude instantiation, verification,
+        # per-call instrumentation and digest construction from this timer.
+        for factory, report in (
+            (ReferenceBaselineEngine, ref_report),
+            (IndexedHeapLOBEngine, idx_report),
+        ):
+            fresh = factory()
+            start = time.perf_counter()
+            for event in events:
+                fresh.process_event(event)
+            elapsed = time.perf_counter() - start
+            if fresh.state_hash() != report.state_hash:
+                print(f"Standalone replay differs from audited run: {fresh.name}", file=sys.stderr)
+                return 1
+            print(f"  standalone {fresh.name}: {len(events) / max(elapsed, 1e-9):,.1f} ev/s")
+        return 0
 
     if args.command == "demo-failures":
         report = verify_engine(
             engine=BuggyModifyPriorityEngine(),
             events=events,
             seed=args.seed,
+            **audit_options,
             strategy_fn=leaky_zscore_strategy,
         )
         _print_report(report)
         if args.out:
             Path(args.out).parent.mkdir(parents=True, exist_ok=True)
-            Path(args.out).write_text(json.dumps(report.to_dict(), indent=2) + "\n", encoding="utf-8")
+            Path(args.out).write_text(
+                json.dumps(report.to_dict(), indent=2) + "\n", encoding="utf-8"
+            )
             print(f"Wrote failure telemetry to {args.out}")
         return 0 if not report.passed else 1
 

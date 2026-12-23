@@ -16,11 +16,11 @@ Maintained by [AzenithTick Research](https://azenithtick.dev) (`research@azenith
 Optimizing event-driven quantitative backtests and L3 matching kernels (e.g., translating reference oracles into indexed data structures, vectorized kernels, or C++/Rust/Cython extensions) routinely fails silently during long-horizon optimization loops:
 
 1. **Look-Ahead Bias & Prefix Leakage**: Vectorized indicators, rolling-window alignments, or global normalizations leak future order-book state into earlier timestamps.
-2. **FIFO Queue-Position Drift**: Real matching engines preserve queue priority on same-price size reductions (`MODIFY` down), while resetting time priority on size increases (`MODIFY` up) or repricing. In-place mutations corrupt queue order and fill attribution.
+2. **FIFO Queue-Position Drift**: The FIFO policy in this benchmark preserves queue priority on same-price size reductions (`MODIFY` down), while resetting time priority on size increases (`MODIFY` up) or repricing. In-place mutations corrupt queue order and fill attribution.
 3. **Volume Conservation & Crossed-Book Violations**: Cancel-after-fill races, partial-fill boundary bugs, or stale price-level pointers produce ghost liquidity, negative depth, or `best_bid >= best_ask`.
 4. **IEEE-754 Floating-Point PnL Drift**: Accumulating notional values and maker/taker rebates in `float64` diverges across multi-day tick replays.
 
-`lob-verify-bench` enforces **fixed-point integer-tick arithmetic**, checks **four hard deterministic invariants**, profiles per-event latency, and emits **structured JSON failure telemetry** pinpointing the exact event sequence number and root-cause diff.
+`lob-verify-bench` enforces **fixed-point integer-tick arithmetic**, checks **four named properties**, profiles per-event latency, and emits **structured JSON failure telemetry** with the observed sequence number and diagnostic details.
 
 ---
 
@@ -68,9 +68,27 @@ python3 -m lob_verify.cli demo-failures --seed 42 --events 2000 --out examples/f
 
 ---
 
-## Verified Benchmark Results (`seed=42`, `events=10,000`, `fills=4,767`)
+## Audit contract (suite v0.2)
 
-Comparing the baseline `ReferenceLOBOracle` against `IndexedHeapLOBEngine` (lazy-deleted min/max price heaps, O(1) incremental volume tracking, tombstoned O(1) cancellations):
+- The default compares every fill, best prices, resting volume and every live FIFO queue after each event. Candidates implement `queue_state()` as a mapping from `(Side, price_ticks)` to ordered tuples of `(order_id, remaining_qty)`. Exclude inactive tombstones and empty levels. Inspections must be read-only. All runs independently compare the final digest to the oracle, including `run-suite`.
+- The strategy receives top-three-level **oracle** snapshots at positions 0, 5, 10, ... by default. Set `--snapshot-stride 1` for event resolution. The default checks every nonempty proper prefix of that snapshot stream, including the first. A missing callback or fewer than two snapshots yields `SKIP` for causality unless an output shape is invalid. `passed` means no failed checks. Require all four statuses to be `PASS` for a complete run.
+- These are differential tests on one trace under a deterministic, stateless strategy and an honest state exporter. They cannot certify all possible inputs, data availability outside the callback, other venues' priority rules, or unobserved internal state.
+- Checking the entire live book is proportional to its size per event. For a linear-time strategy, checking all prefixes costs quadratic time in snapshot count. For a bounded run use positive budgets, e.g.
+
+```bash
+python3 -m lob_verify.cli run-suite --engine indexed --seed 42 --events 10000 \
+  --checkpoints 128 --cutoffs 64 --audit-seed 17 --out telemetry_report.json
+```
+
+Budgets draw uniform positions **without replacement** and saturate at the eligible count. `--audit-seed` defaults to the trace seed. Choose separate seeds for repeated audits of a fixed trace. The prefix stream uses the audit seed XOR `0xC0FFEE`. JSON `audit` gives mode, coverage, zero-based sampled positions (null for complete coverage), prefix-only replay volume and the final digest comparison. A sampled pass can miss short deviations. Use the full default for regression tests.
+
+### Timing
+
+`latency.events_per_sec` includes the oracle, the candidate, all enabled checks, snapshots, final digest and prefix runs. It excludes data generation and report formatting. `candidate_events_per_sec` divides event count by the sum of individually timed candidate calls. `overhead_s` is the remaining elapsed time, including `prefix_elapsed_s`. The per-call percentiles include timer and Python-call effects. After successful verification, `compare` also times one fresh standalone replay per engine, validating the digest outside that timer. Use repeated, order-balanced trials for performance claims.
+
+## Historical v0.1 benchmark (`seed=42`, `events=10,000`, `fills=4,767`)
+
+These historical harness rates exclude prefix testing and digest construction and used no intermediate FIFO comparisons. They do not measure standalone kernel speed. Comparing the baseline `ReferenceLOBOracle` against `IndexedHeapLOBEngine` (lazy-deleted min/max price heaps, O(1) incremental volume tracking, tombstoned O(1) cancellations):
 
 | Engine | Harness Throughput | Speedup | Invariants (4/4) | `state_hash` Parity |
 | :--- | ---: | ---: | :---: | :---: |
@@ -95,10 +113,10 @@ See [`tasks/README.md`](tasks/README.md) for full closed-loop task specification
 
 See [`examples/failure_telemetry_sample.json`](examples/failure_telemetry_sample.json) for an actual exported telemetry trace containing:
 - `suite`, `engine_name`, `seed`, `events`, `passed`
-- Per-invariant pass/fail matrix (`no_crossed_book`, `volume_conservation`, `fill_queue_parity`, `prefix_causality`)
+- Per-invariant PASS/FAIL/SKIP matrix (`no_crossed_book`, `volume_conservation`, `fill_queue_parity`, `prefix_causality`)
 - Exact `state_hash` (`sha256` over resting L3 queues + fill/fee tape)
 - Latency percentiles (`events_per_sec`, `p50_us`, `p95_us`, `p99_us`)
-- Ordered `violations[]` array with exact `seq`, invariant name, and reference-vs-candidate state diffs
+- Bounded `violations[]` list with `seq`, invariant name and diagnostics, plus `audit` coverage
 
 ---
 
