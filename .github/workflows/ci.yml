@@ -23,7 +23,7 @@ jobs:
           pip install -e ".[dev]"
       - name: Run deterministic verification tests
         run: pytest -v
-      - name: Run CLI benchmark suite
+      - name: Run head-to-head parity benchmark and failure detector
         run: |
-          python -m lob_verify.cli run-suite --seed 42 --events 5000 --out telemetry_report.json
+          python -m lob_verify.cli compare --seed 42 --events 5000
           python -m lob_verify.cli demo-failures --seed 42 --events 1500

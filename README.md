@@ -1,5 +1,9 @@
 # lob-verify-bench
 
+[![Verification CI](https://github.com/azenithtick/lob-verify-bench/actions/workflows/ci.yml/badge.svg)](https://github.com/azenithtick/lob-verify-bench/actions/workflows/ci.yml)
+![Python 3.9+](https://img.shields.io/badge/python-3.9%2B-black)
+![License: MIT](https://img.shields.io/badge/license-MIT-black)
+
 **Deterministic L3 Limit Order Book & Microstructure Backtest Verification Harness**  
 Maintained by [AzenithTick Research](https://azenithtick.dev) (`research@azenithtick.dev`)
 
@@ -9,7 +13,7 @@ Maintained by [AzenithTick Research](https://azenithtick.dev) (`research@azenith
 
 ## Why This Benchmark Exists
 
-Optimizing event-driven quantitative backtests and L3 matching kernels (e.g., rewriting reference logic into vectorized kernels, C++/Cython/Rust extensions, or custom memory layouts) routinely fails in subtle, silent ways during long-horizon coding loops:
+Optimizing event-driven quantitative backtests and L3 matching kernels (e.g., translating reference oracles into indexed data structures, vectorized kernels, or C++/Rust/Cython extensions) routinely fails silently during long-horizon optimization loops:
 
 1. **Look-Ahead Bias & Prefix Leakage**: Vectorized indicators, rolling-window alignments, or global normalizations leak future order-book state into earlier timestamps.
 2. **FIFO Queue-Position Drift**: Real matching engines preserve queue priority on same-price size reductions (`MODIFY` down), while resetting time priority on size increases (`MODIFY` up) or repricing. In-place mutations corrupt queue order and fill attribution.
@@ -42,64 +46,59 @@ L3 Order Flow Stream ─────▶│ Exact L3 FIFO Oracle       │──�
 
 ## Quickstart
 
-Requires Python 3.9+ (zero third-party runtime dependencies; `pytest` for running the test suite).
+Requires Python 3.9+ (zero third-party runtime dependencies; `pytest` for tests).
 
 ```bash
 git clone https://github.com/azenithtick/lob-verify-bench.git
 cd lob-verify-bench
 pip install -e ".[dev]"
 
-# 1. Run unit & invariant verification tests
+# 1. Run all deterministic unit & parity tests
 pytest -v
 
-# 2. Run the reproducible 5,000-event verification suite + export telemetry
-python3 -m lob_verify.cli run-suite --seed 42 --events 5000 --out telemetry_report.json
+# 2. Head-to-head verification & throughput benchmark (Reference vs Indexed Heap Engine)
+python3 -m lob_verify.cli compare --seed 42 --events 10000
 
-# 3. Verify failure detection on intentionally buggy modify-priority & look-ahead baselines
-python3 -m lob_verify.cli demo-failures --seed 42 --events 2000
+# 3. Export structured JSON telemetry for a single run
+python3 -m lob_verify.cli run-suite --engine indexed --seed 42 --events 5000 --out telemetry_report.json
+
+# 4. Verify failure detection on intentionally buggy modify-priority & look-ahead baselines
+python3 -m lob_verify.cli demo-failures --seed 42 --events 2000 --out examples/failure_telemetry_sample.json
 ```
 
 ---
 
-## Verified Baseline Output (`seed=42`, `events=5000`)
+## Verified Benchmark Results (`seed=42`, `events=10,000`, `fills=4,767`)
 
-Running `python3 -m lob_verify.cli run-suite --seed 42 --events 5000` on the deterministic pure-Python reference baseline produces:
+Comparing the baseline `ReferenceLOBOracle` against `IndexedHeapLOBEngine` (lazy-deleted min/max price heaps, O(1) incremental volume tracking, tombstoned O(1) cancellations):
 
-```text
-=== lob-verify-bench-v0.1 | engine=reference_l3_fifo | status=PASS ===
-  seed=42  events=5000  fills=2315
-  throughput=17,176.6 ev/s  p50=3.12us  p95=10.33us  p99=19.88us
-  [ PASS ] no_crossed_book
-  [ PASS ] volume_conservation
-  [ PASS ] fill_queue_parity
-  [ PASS ] prefix_causality
-  state_hash=sha256:2c498cb1d4f86ffa5881ac89d44901510d373c2b19ade24ddf427a878915ffd9
-```
+| Engine | Harness Throughput | Speedup | Invariants (4/4) | `state_hash` Parity |
+| :--- | ---: | ---: | :---: | :---: |
+| `reference_l3_fifo` | 9,984.4 ev/s | 1.00x | PASS | `sha256:e1d0e3ae...b0434` |
+| `indexed_heap_l3_fifo` | **46,413.0 ev/s** | **4.65x** | **PASS** | **Exact Match (`True`)** |
 
-Running `python3 -m lob_verify.cli demo-failures --seed 42 --events 2000` against `BuggyModifyPriorityEngine` + `leaky_zscore_strategy` deterministically catches all three injected failure classes (`volume_conservation`, `fill_queue_parity`, and `prefix_causality`) and records exact violation sequence numbers in JSON telemetry.
+Running `demo-failures` against `BuggyModifyPriorityEngine` + `leaky_zscore_strategy` deterministically flags `volume_conservation`, `fill_queue_parity`, and `prefix_causality` and exports exact sequence-level diffs (see [`examples/failure_telemetry_sample.json`](examples/failure_telemetry_sample.json)).
 
 ---
 
-## Autonomous Optimization Challenge Tracks
+## Autonomous Optimization Challenge Tasks
 
-Candidate engines implement the `CandidateEngine` protocol in `src/lob_verify/verifier.py` and are graded on:
+See [`tasks/README.md`](tasks/README.md) for full closed-loop task specifications designed for long-horizon coding agents:
 
-| Track | Objective | Hard Gate |
-| :--- | :--- | :--- |
-| **Track A — Matching Kernel Optimization** | Maximize events/sec and reduce p99 latency (e.g., Cython / C++ / Rust / flat-array price ladders) | 100% bit-exact `state_hash` parity with `ReferenceLOBOracle` |
-| **Track B — Causal Signal Vectorization** | Vectorize multi-level microstructure alphas without leaking future snapshots | 0 violations across randomized `prefix_causality` cutoffs |
-| **Track C — Cancel/Modify Race Hardening** | Handle bursty Hawkes arrivals, partial cancels, and queue-resetting modifies | 0 `volume_conservation` or `no_crossed_book` violations |
+- **[Task 01 — Native Zero-Allocation L3 Kernel](tasks/task_01_native_l3_kernel.md)**: Translate the fixed-point oracle into C++20/Rust/Cython flat-array ladders targeting >= 50x speedup with 100% `state_hash` parity.
+- **[Task 02 — Causal Microstructure Alpha Vectorization](tasks/task_02_causal_microstructure_alpha.md)**: Vectorize multi-level OFI & arrival features with 0 violations across 64 randomized `prefix_causality` cutoffs.
+- **[Task 03 — Adversarial Race Fuzzer](tasks/task_03_adversarial_race_fuzzer.md)**: Synthesize and delta-shrink minimal failing event sequences exposing subtle queue-priority and conservation faults.
 
 ---
 
 ## Structured Failure Telemetry
 
-Passing `--out telemetry_report.json` emits a deterministic JSON report containing:
+See [`examples/failure_telemetry_sample.json`](examples/failure_telemetry_sample.json) for an actual exported telemetry trace containing:
 - `suite`, `engine_name`, `seed`, `events`, `passed`
-- Per-invariant pass/fail status (`no_crossed_book`, `volume_conservation`, `fill_queue_parity`, `prefix_causality`)
-- Exact `state_hash` (`sha256` over resting L3 book + fill tape)
-- Latency distribution (`events_per_sec`, `p50_us`, `p95_us`, `p99_us`)
-- Ordered `violations[]` array with exact `seq`, invariant name, and expected-vs-actual state diffs
+- Per-invariant pass/fail matrix (`no_crossed_book`, `volume_conservation`, `fill_queue_parity`, `prefix_causality`)
+- Exact `state_hash` (`sha256` over resting L3 queues + fill/fee tape)
+- Latency percentiles (`events_per_sec`, `p50_us`, `p95_us`, `p99_us`)
+- Ordered `violations[]` array with exact `seq`, invariant name, and reference-vs-candidate state diffs
 
 ---
 

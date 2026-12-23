@@ -1,0 +1,272 @@
+{
+  "suite": "lob-verify-bench-v0.1",
+  "engine_name": "buggy_inplace_modify_engine",
+  "seed": 42,
+  "events": 2000,
+  "passed": false,
+  "invariants": {
+    "no_crossed_book": "PASS",
+    "volume_conservation": "FAIL",
+    "fill_queue_parity": "FAIL",
+    "prefix_causality": "FAIL"
+  },
+  "total_fills": 830,
+  "state_hash": "sha256:5d5737f860e911f7412ebf43cfc421fb3a1757a714316de080fa44b9a6142c47",
+  "latency": {
+    "events_processed": 2000,
+    "total_elapsed_s": 0.078175,
+    "events_per_sec": 25583.61,
+    "p50_us": 3.0,
+    "p95_us": 9.958,
+    "p99_us": 18.375
+  },
+  "violations": [
+    {
+      "invariant": "volume_conservation",
+      "seq": 40,
+      "message": "Conservation mismatch: submitted=3360, accounted=3515, resting=3515",
+      "details": {
+        "submitted_qty": 3360,
+        "accounted_qty": 3515,
+        "resting_qty": 3515
+      }
+    },
+    {
+      "invariant": "volume_conservation",
+      "seq": 41,
+      "message": "Conservation mismatch: submitted=3360, accounted=3515, resting=3315",
+      "details": {
+        "submitted_qty": 3360,
+        "accounted_qty": 3515,
+        "resting_qty": 3315
+      }
+    },
+    {
+      "invariant": "volume_conservation",
+      "seq": 42,
+      "message": "Conservation mismatch: submitted=3370, accounted=3525, resting=3325",
+      "details": {
+        "submitted_qty": 3370,
+        "accounted_qty": 3525,
+        "resting_qty": 3325
+      }
+    },
+    {
+      "invariant": "volume_conservation",
+      "seq": 43,
+      "message": "Conservation mismatch: submitted=3370, accounted=3525, resting=3320",
+      "details": {
+        "submitted_qty": 3370,
+        "accounted_qty": 3525,
+        "resting_qty": 3320
+      }
+    },
+    {
+      "invariant": "volume_conservation",
+      "seq": 44,
+      "message": "Conservation mismatch: submitted=3445, accounted=3600, resting=3395",
+      "details": {
+        "submitted_qty": 3445,
+        "accounted_qty": 3600,
+        "resting_qty": 3395
+      }
+    },
+    {
+      "invariant": "volume_conservation",
+      "seq": 45,
+      "message": "Conservation mismatch: submitted=3495, accounted=3650, resting=3445",
+      "details": {
+        "submitted_qty": 3495,
+        "accounted_qty": 3650,
+        "resting_qty": 3445
+      }
+    },
+    {
+      "invariant": "volume_conservation",
+      "seq": 46,
+      "message": "Conservation mismatch: submitted=3500, accounted=3655, resting=3450",
+      "details": {
+        "submitted_qty": 3500,
+        "accounted_qty": 3655,
+        "resting_qty": 3450
+      }
+    },
+    {
+      "invariant": "volume_conservation",
+      "seq": 47,
+      "message": "Conservation mismatch: submitted=3575, accounted=3730, resting=3525",
+      "details": {
+        "submitted_qty": 3575,
+        "accounted_qty": 3730,
+        "resting_qty": 3525
+      }
+    },
+    {
+      "invariant": "volume_conservation",
+      "seq": 48,
+      "message": "Conservation mismatch: submitted=3625, accounted=3780, resting=3475",
+      "details": {
+        "submitted_qty": 3625,
+        "accounted_qty": 3780,
+        "resting_qty": 3475
+      }
+    },
+    {
+      "invariant": "volume_conservation",
+      "seq": 49,
+      "message": "Conservation mismatch: submitted=3635, accounted=3790, resting=3465",
+      "details": {
+        "submitted_qty": 3635,
+        "accounted_qty": 3790,
+        "resting_qty": 3465
+      }
+    },
+    {
+      "invariant": "fill_queue_parity",
+      "seq": 49,
+      "message": "Fill mismatch against L3 reference oracle (expected 2 fills, got 2).",
+      "details": {
+        "expected_first": "Fill(seq=49, timestamp_ns=1700000000009594000, aggressor_order_id=47, resting_order_id=3, aggressor_side=<Side.ASK: 'ASK'>, price_ticks=99997, qty=5, taker_fee_bps_notional=999970, maker_fee_bps_notional=-499985)",
+        "actual_first": "Fill(seq=49, timestamp_ns=1700000000009594000, aggressor_order_id=47, resting_order_id=3, aggressor_side=<Side.ASK: 'ASK'>, price_ticks=99997, qty=5, taker_fee_bps_notional=999970, maker_fee_bps_notional=-499985)"
+      }
+    },
+    {
+      "invariant": "volume_conservation",
+      "seq": 50,
+      "message": "Conservation mismatch: submitted=3685, accounted=3840, resting=3415",
+      "details": {
+        "submitted_qty": 3685,
+        "accounted_qty": 3840,
+        "resting_qty": 3415
+      }
+    },
+    {
+      "invariant": "fill_queue_parity",
+      "seq": 50,
+      "message": "Fill mismatch against L3 reference oracle (expected 2 fills, got 1).",
+      "details": {
+        "expected_first": "Fill(seq=50, timestamp_ns=1700000000009616000, aggressor_order_id=48, resting_order_id=19, aggressor_side=<Side.ASK: 'ASK'>, price_ticks=99997, qty=20, taker_fee_bps_notional=3999880, maker_fee_bps_notional=-1999940)",
+        "actual_first": "Fill(seq=50, timestamp_ns=1700000000009616000, aggressor_order_id=48, resting_order_id=13, aggressor_side=<Side.ASK: 'ASK'>, price_ticks=99997, qty=50, taker_fee_bps_notional=9999700, maker_fee_bps_notional=-4999850)"
+      }
+    },
+    {
+      "invariant": "volume_conservation",
+      "seq": 51,
+      "message": "Conservation mismatch: submitted=3785, accounted=3940, resting=3515",
+      "details": {
+        "submitted_qty": 3785,
+        "accounted_qty": 3940,
+        "resting_qty": 3515
+      }
+    },
+    {
+      "invariant": "volume_conservation",
+      "seq": 52,
+      "message": "Conservation mismatch: submitted=3790, accounted=3945, resting=3520",
+      "details": {
+        "submitted_qty": 3790,
+        "accounted_qty": 3945,
+        "resting_qty": 3520
+      }
+    },
+    {
+      "invariant": "volume_conservation",
+      "seq": 53,
+      "message": "Conservation mismatch: submitted=3790, accounted=3945, resting=3520",
+      "details": {
+        "submitted_qty": 3790,
+        "accounted_qty": 3945,
+        "resting_qty": 3520
+      }
+    },
+    {
+      "invariant": "volume_conservation",
+      "seq": 54,
+      "message": "Conservation mismatch: submitted=3940, accounted=4095, resting=3670",
+      "details": {
+        "submitted_qty": 3940,
+        "accounted_qty": 4095,
+        "resting_qty": 3670
+      }
+    },
+    {
+      "invariant": "volume_conservation",
+      "seq": 55,
+      "message": "Conservation mismatch: submitted=4240, accounted=4395, resting=3370",
+      "details": {
+        "submitted_qty": 4240,
+        "accounted_qty": 4395,
+        "resting_qty": 3370
+      }
+    },
+    {
+      "invariant": "fill_queue_parity",
+      "seq": 55,
+      "message": "Fill mismatch against L3 reference oracle (expected 2 fills, got 3).",
+      "details": {
+        "expected_first": "Fill(seq=55, timestamp_ns=1700000000010681000, aggressor_order_id=52, resting_order_id=13, aggressor_side=<Side.ASK: 'ASK'>, price_ticks=99997, qty=150, taker_fee_bps_notional=29999100, maker_fee_bps_notional=-14999550)",
+        "actual_first": "Fill(seq=55, timestamp_ns=1700000000010681000, aggressor_order_id=52, resting_order_id=13, aggressor_side=<Side.ASK: 'ASK'>, price_ticks=99997, qty=125, taker_fee_bps_notional=24999250, maker_fee_bps_notional=-12499625)"
+      }
+    },
+    {
+      "invariant": "volume_conservation",
+      "seq": 56,
+      "message": "Conservation mismatch: submitted=4250, accounted=4405, resting=3380",
+      "details": {
+        "submitted_qty": 4250,
+        "accounted_qty": 4405,
+        "resting_qty": 3380
+      }
+    },
+    {
+      "invariant": "volume_conservation",
+      "seq": 57,
+      "message": "Conservation mismatch: submitted=4400, accounted=4555, resting=3530",
+      "details": {
+        "submitted_qty": 4400,
+        "accounted_qty": 4555,
+        "resting_qty": 3530
+      }
+    },
+    {
+      "invariant": "volume_conservation",
+      "seq": 58,
+      "message": "Conservation mismatch: submitted=4400, accounted=4555, resting=3480",
+      "details": {
+        "submitted_qty": 4400,
+        "accounted_qty": 4555,
+        "resting_qty": 3480
+      }
+    },
+    {
+      "invariant": "volume_conservation",
+      "seq": 59,
+      "message": "Conservation mismatch: submitted=4420, accounted=4575, resting=3460",
+      "details": {
+        "submitted_qty": 4420,
+        "accounted_qty": 4575,
+        "resting_qty": 3460
+      }
+    },
+    {
+      "invariant": "volume_conservation",
+      "seq": 60,
+      "message": "Conservation mismatch: submitted=4420, accounted=4575, resting=3460",
+      "details": {
+        "submitted_qty": 4420,
+        "accounted_qty": 4575,
+        "resting_qty": 3460
+      }
+    },
+    {
+      "invariant": "volume_conservation",
+      "seq": 61,
+      "message": "Conservation mismatch: submitted=4420, accounted=4575, resting=3410",
+      "details": {
+        "submitted_qty": 4420,
+        "accounted_qty": 4575,
+        "resting_qty": 3410
+      }
+    }
+  ]
+}
