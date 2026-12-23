@@ -3,6 +3,8 @@
 ## Objective
 Implement a high-throughput candidate engine conforming to `CandidateEngine` (`src/lob_verify/verifier.py`) backed by C++20, Rust (`pyo3`), or Cython using flat-array price ladders and intrusive doubly-linked FIFO order pools.
 
+For the v0.2 verifier, expose a read-only `queue_state()` adapter as described in the project README. Exporting live queue state is outside the timed matching call.
+
 ## Constraints
 - **Fixed-Point Arithmetic Only**: All prices (`price_ticks`) and maker/taker fees (`*_fee_bps_notional`) must remain exact 64-bit integers.
 - **Strict Microstructure Semantics**:

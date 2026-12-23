@@ -10,6 +10,9 @@ class Side(str, Enum):
     ASK = "ASK"
 
 
+QueueState = Dict[Tuple[Side, int], Tuple[Tuple[int, int], ...]]
+
+
 class EventType(str, Enum):
     ADD = "ADD"
     CANCEL = "CANCEL"
@@ -77,6 +80,10 @@ class LatencyStats:
     p50_us: float
     p95_us: float
     p99_us: float
+    candidate_elapsed_s: float
+    candidate_events_per_sec: float
+    overhead_s: float
+    prefix_elapsed_s: float
 
 
 @dataclass
@@ -91,6 +98,7 @@ class VerificationReport:
     state_hash: str
     latency: LatencyStats
     violations: List[InvariantViolation] = field(default_factory=list)
+    audit: Dict[str, Any] = field(default_factory=dict)
 
     def to_dict(self) -> Dict[str, Any]:
         return {
@@ -103,5 +111,6 @@ class VerificationReport:
             "total_fills": self.total_fills,
             "state_hash": self.state_hash,
             "latency": asdict(self.latency),
+            "audit": self.audit,
             "violations": [asdict(v) for v in self.violations],
         }

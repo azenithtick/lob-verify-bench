@@ -7,7 +7,7 @@ import heapq
 import json
 from typing import Deque, Dict, List, Optional, Tuple
 
-from lob_verify.types import EventType, Fill, OrderEvent, Side
+from lob_verify.types import EventType, Fill, OrderEvent, QueueState, Side
 
 
 @dataclass
@@ -93,6 +93,16 @@ class IndexedHeapLOBEngine:
             + self.unfilled_market_qty
         )
         return self.submitted_qty, accounted
+
+    def queue_state(self) -> QueueState:
+        """Live orders at each side/price, in execution order. Exclude tombstones."""
+        state = {}
+        for side, book in ((Side.BID, self._bids), (Side.ASK, self._asks)):
+            for price, level in book.items():
+                live = tuple((order.order_id, order.qty) for order in level if order.active)
+                if live:
+                    state[side, price] = live
+        return state
 
     def state_hash(self) -> str:
         """Exact state digest matching ReferenceLOBOracle.state_hash()."""
